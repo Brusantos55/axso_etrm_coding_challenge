@@ -1,4 +1,4 @@
-namespace intradayreport;
+namespace intradayreport.Worker;
 
 public class Worker(ILogger<Worker> logger) : BackgroundService
 {

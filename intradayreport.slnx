@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/intradayreport.Console/intradayreport.Console.csproj" />
+    <Project Path="src/intradayreport.Core/intradayreport.Core.csproj" />
+    <Project Path="src/intradayreport.Worker/intradayreport.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/intradayreport.Tests/intradayreport.Tests.csproj" />
+  </Folder>
+</Solution>
