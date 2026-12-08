@@ -8,6 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\intradayreport.Core\intradayreport.Core.csproj" />
+    <ProjectReference Include="..\intradayreport.core\intradayreport.core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,10 +1,10 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/intradayreport.Console/intradayreport.Console.csproj" />
-    <Project Path="src/intradayreport.Core/intradayreport.Core.csproj" />
-    <Project Path="src/intradayreport.Worker/intradayreport.Worker.csproj" />
+    <Project Path="src/intradayreport.console/intradayreport.console.csproj" />
+    <Project Path="src/intradayreport.core/intradayreport.core.csproj" />
+    <Project Path="src/intradayreport.worker/intradayreport.worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/intradayreport.Tests/intradayreport.Tests.csproj" />
+    <Project Path="tests/intradayreport.tests/intradayreport.tests.csproj" />
   </Folder>
 </Solution>

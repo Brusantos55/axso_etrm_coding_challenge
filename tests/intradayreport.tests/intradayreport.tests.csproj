@@ -15,8 +15,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\intradayreport.Core\intradayreport.Core.csproj" />
-    <ProjectReference Include="..\..\src\intradayreport.Worker\intradayreport.Worker.csproj" />
+    <ProjectReference Include="..\..\src\intradayreport.core\intradayreport.core.csproj" />
+    <ProjectReference Include="..\..\src\intradayreport.worker\intradayreport.worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

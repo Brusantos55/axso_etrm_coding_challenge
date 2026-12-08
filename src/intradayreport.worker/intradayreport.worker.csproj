@@ -11,6 +11,6 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\intradayreport.Core\intradayreport.Core.csproj" />
+    <ProjectReference Include="..\intradayreport.core\intradayreport.core.csproj" />
   </ItemGroup>
 </Project>
