@@ -9,14 +9,22 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="FluentAssertions" Version="8.11.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\intradayreport.core\intradayreport.core.csproj" />
-    <ProjectReference Include="..\..\src\intradayreport.worker\intradayreport.worker.csproj" />
+    <ProjectReference Include="..\..\src\IntradayReport.Core\IntradayReport.Core.csproj" />
+    <ProjectReference Include="..\..\src\IntradayReport.Worker\IntradayReport.Worker.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="PowerService">
+      <HintPath>..\..\libs\netstandard2.0\PowerService.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

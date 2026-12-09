@@ -1,7 +1,7 @@
 ﻿{
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
-    "intradayreport.Worker": {
+    "IntradayReport.Worker": {
       "commandName": "Project",
       "dotnetRunMessages": true,
       "environmentVariables": {
