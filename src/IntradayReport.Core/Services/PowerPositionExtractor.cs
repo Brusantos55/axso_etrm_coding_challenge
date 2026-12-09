@@ -4,14 +4,14 @@ namespace IntradayReport.Core.Services;
 
 public sealed class PowerPositionExtractor
 {
-    private readonly TradeService _tradeService;
+    private readonly ITradeService _tradeService;
     private readonly PowerPositionAggregator _aggregator;
     private readonly ICsvWriter _csvWriter;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PowerPositionExtractor> _logger;
 
     public PowerPositionExtractor(
-        TradeService tradeService,
+        ITradeService tradeService,
         PowerPositionAggregator aggregator,
         ICsvWriter csvWriter,
         TimeProvider timeProvider,

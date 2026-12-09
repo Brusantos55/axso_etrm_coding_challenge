@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntradayReport.Core.Services;
 
-public sealed class TradeService
+public sealed class TradeService : ITradeService
 {
     private readonly IPowerService _inner;
     private readonly int _maxAttempts;

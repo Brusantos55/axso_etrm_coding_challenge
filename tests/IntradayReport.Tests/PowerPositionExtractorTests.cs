@@ -29,20 +29,21 @@ public class PowerPositionExtractorTests
         var timeProvider = new FixedTimeProvider(fixedNow, london);
 
         DateTime? queriedDate = null;
-        var mock = new Mock<IPowerService>();
-        mock.Setup(s => s.GetTradesAsync(It.IsAny<DateTime>()))
-            .Callback<DateTime>(d => queriedDate = d)
-            .ReturnsAsync(new[] { PowerTrade.Create(fixedNow.DateTime.AddDays(1), 24) });
+        var mockTradeService = new Mock<ITradeService>();
+        mockTradeService
+            .Setup(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Callback<DateTime, CancellationToken>((d, _) => queriedDate = d)
+            .ReturnsAsync([PowerTrade.Create(fixedNow.DateTime.AddDays(1), 24)]);
 
-        var tradeService = new TradeService(mock.Object, 3, _ => Task.CompletedTask, NullLogger<TradeService>.Instance);
         var aggregator = new PowerPositionAggregator(london);
         var csvWriter = new Mock<ICsvWriter>();
         csvWriter.Setup(w => w.Write(It.IsAny<IReadOnlyList<HourlyVolume>>()))
                  .Returns("/tmp/out.csv");
 
         var sut = new PowerPositionExtractor(
-            tradeService, aggregator, csvWriter.Object, timeProvider, NullLogger<PowerPositionExtractor>.Instance);
-
+            mockTradeService.Object, aggregator, csvWriter.Object, timeProvider,
+            NullLogger<PowerPositionExtractor>.Instance);
+            
         await sut.RunAsync(CancellationToken.None);
 
         queriedDate.Should().Be(new DateTime(2026, 12, 9));
