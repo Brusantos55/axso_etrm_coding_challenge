@@ -1,4 +1,5 @@
-﻿using IntradayReport.Core.Configuration;
+﻿using IntradayReport.Core.Composition;
+using IntradayReport.Core.Configuration;
 using IntradayReport.Core.Services;
 using IntradayReport.Worker;
 using Microsoft.Extensions.Configuration;
@@ -7,10 +8,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
-using Axpo;
 
-// Mismo wiring que el Worker; la única diferencia es que aquí el
-// BackgroundService se sirve desde el fichero enlazado Worker.cs.
+// Mismo wiring que el Worker. Worker.cs se sirve desde el fichero enlazado
+// en IntradayReport.Console.csproj (<Compile Include="..\Worker.cs" />).
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -30,8 +30,9 @@ catch (InvalidOperationException ex)
 
 Directory.CreateDirectory(options.OutputFolder);
 
-var london = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
-var timeProvider = new ZonedTimeProvider(london);
+var zone = IntradayReportComposition.ResolveTimeZone();
+var timeProvider = IntradayReportComposition.CreateTimeProvider(zone);
+var aggregator = IntradayReportComposition.CreateAggregator(zone);
 
 const string outputTemplate =
     "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj} {Properties:j}{NewLine}{Exception}";
@@ -49,25 +50,32 @@ builder.Services.AddSerilog(lc =>
           outputTemplate: outputTemplate);
 });
 
+var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts")
+                  ?? IntradayReportComposition.DefaultMaxAttempts;
+
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<TimeProvider>(timeProvider);
-builder.Services.AddSingleton(new PowerPositionAggregator(london));
-
-var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts") ?? 5;
+builder.Services.AddSingleton<PowerPositionAggregator>(aggregator);
 
 builder.Services.AddSingleton<ITradeService>(sp =>
-{
-    var logger = sp.GetRequiredService<ILogger<TradeService>>();
-    return new TradeService(new Axpo.PowerService(), maxAttempts, ts => Task.Delay(ts), logger);
-});
+    IntradayReportComposition.CreateTradeService(
+        maxAttempts,
+        sp.GetRequiredService<ILoggerFactory>()));
 
 builder.Services.AddSingleton<ICsvWriter>(sp =>
-{
-    var logger = sp.GetRequiredService<ILogger<CsvWriter>>();
-    return new CsvWriter(options.OutputFolder, timeProvider, logger);
-});
+    IntradayReportComposition.CreateCsvWriter(
+        options.OutputFolder,
+        timeProvider,
+        sp.GetRequiredService<ILoggerFactory>()));
 
-builder.Services.AddSingleton<PowerPositionExtractor>();
+builder.Services.AddSingleton<PowerPositionExtractor>(sp =>
+    IntradayReportComposition.CreateExtractor(
+        sp.GetRequiredService<ITradeService>(),
+        sp.GetRequiredService<PowerPositionAggregator>(),
+        sp.GetRequiredService<ICsvWriter>(),
+        sp.GetRequiredService<TimeProvider>(),
+        sp.GetRequiredService<ILoggerFactory>()));
+
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();

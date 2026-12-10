@@ -1,3 +1,4 @@
+using IntradayReport.Core.Composition;
 using IntradayReport.Core.Configuration;
 using IntradayReport.Core.Services;
 using IntradayReport.Worker;
@@ -7,10 +8,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
-using Axpo;
 
-// Construimos el host usando AppContext.BaseDirectory como content root,
-// para que appsettings.json se resuelva junto al ejecutable (no al cwd).
+// ContentRoot = carpeta del ejecutable: appsettings.json se resuelve ahí, no en cwd.
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -25,23 +24,22 @@ try
 }
 catch (InvalidOperationException ex)
 {
-    // Sin stack trace: mensaje directo a stderr y código de salida != 0.
     Console.Error.WriteLine(ex.Message);
     return 1;
 }
 
-// --- 2) Preparar carpeta de salida (por si no existe) ---
 Directory.CreateDirectory(options.OutputFolder);
 
-// --- 3) Zona horaria compartida: TimeProvider y Aggregator usan London ---
-var london = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
-var timeProvider = new ZonedTimeProvider(london);
+// --- 2) Zona + TimeProvider + Aggregator (vía factoría de Core, sin ver Axpo) ---
+var zone = IntradayReportComposition.ResolveTimeZone();
+var timeProvider = IntradayReportComposition.CreateTimeProvider(zone);
+var aggregator = IntradayReportComposition.CreateAggregator(zone);
 
-// --- 4) Serilog: configurado en código (los appsettings.Logging no aplican) ---
+// --- 3) Serilog en código (Console + File con {Properties:j} para ver ExtractId) ---
 const string outputTemplate =
     "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj} {Properties:j}{NewLine}{Exception}";
 
-builder.Logging.ClearProviders(); // evita doble salida (Console por defecto + Serilog)
+builder.Logging.ClearProviders(); // evita doble salida Console por defecto + Serilog
 builder.Services.AddSerilog(lc =>
 {
     lc.MinimumLevel.Information()
@@ -54,31 +52,33 @@ builder.Services.AddSerilog(lc =>
           outputTemplate: outputTemplate);
 });
 
-// --- 5) Singletons de infraestructura ---
+// --- 4) Singletons (instanciados por IntradayReportComposition) ---
+var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts")
+                  ?? IntradayReportComposition.DefaultMaxAttempts;
+
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<TimeProvider>(timeProvider);
-builder.Services.AddSingleton(new PowerPositionAggregator(london));
+builder.Services.AddSingleton<PowerPositionAggregator>(aggregator);
 
-var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts") ?? 5;
-
-// ITradeService: Axpo.PowerService (dll externa, ctor sin params) envuelto por TradeService.
 builder.Services.AddSingleton<ITradeService>(sp =>
-{
-    var logger = sp.GetRequiredService<ILogger<TradeService>>();
-    return new TradeService(new Axpo.PowerService(), maxAttempts, ts => Task.Delay(ts), logger);
-});
+    IntradayReportComposition.CreateTradeService(
+        maxAttempts,
+        sp.GetRequiredService<ILoggerFactory>()));
 
-// ICsvWriter: escribe en OutputFolder usando el TimeProvider "London".
 builder.Services.AddSingleton<ICsvWriter>(sp =>
-{
-    var logger = sp.GetRequiredService<ILogger<CsvWriter>>();
-    return new CsvWriter(options.OutputFolder, timeProvider, logger);
-});
+    IntradayReportComposition.CreateCsvWriter(
+        options.OutputFolder,
+        timeProvider,
+        sp.GetRequiredService<ILoggerFactory>()));
 
-// Extractor con todas sus dependencias resueltas por DI.
-builder.Services.AddSingleton<PowerPositionExtractor>();
+builder.Services.AddSingleton<PowerPositionExtractor>(sp =>
+    IntradayReportComposition.CreateExtractor(
+        sp.GetRequiredService<ITradeService>(),
+        sp.GetRequiredService<PowerPositionAggregator>(),
+        sp.GetRequiredService<ICsvWriter>(),
+        sp.GetRequiredService<TimeProvider>(),
+        sp.GetRequiredService<ILoggerFactory>()));
 
-// --- 6) HostedService ---
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();

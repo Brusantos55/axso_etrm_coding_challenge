@@ -13,11 +13,6 @@
     <PackageReference Include="Serilog.Sinks.File" />
   </ItemGroup>
   <ItemGroup>
-    <Reference Include="PowerService">
-      <HintPath>..\..\libs\netstandard2.0\PowerService.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\IntradayReport.Core\IntradayReport.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -18,12 +18,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="PowerService">
-      <HintPath>..\..\libs\netstandard2.0\PowerService.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\IntradayReport.Core\IntradayReport.Core.csproj" />
     <ProjectReference Include="..\IntradayReport.Worker\IntradayReport.Worker.csproj" />
   </ItemGroup>
