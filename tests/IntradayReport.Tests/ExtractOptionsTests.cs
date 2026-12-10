@@ -1,15 +1,9 @@
-using FluentAssertions;
 using IntradayReport.Core.Configuration;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace IntradayReport.Tests;
 
-/// <summary>
-/// Tests del parser de opciones (--interval-minutes, --output-folder).
-/// Prioridad: CLI &gt; appsettings.json. Sin CLI y sin config → error explícito
-/// al arrancar (fail-fast, no fallback silencioso a un default inseguro).
-/// </summary>
 public class ExtractOptionsTests
 {
     [Fact]
@@ -25,8 +19,8 @@ public class ExtractOptionsTests
             new[] { "--interval-minutes", "1", "--output-folder", "/from/cli" },
             config);
 
-        opts.IntervalMinutes.Should().Be(1);
-        opts.OutputFolder.Should().Be("/from/cli");
+        Assert.Equal(1, opts.IntervalMinutes);
+        Assert.Equal("/from/cli", opts.OutputFolder);
     }
 
     [Fact]
@@ -40,8 +34,8 @@ public class ExtractOptionsTests
 
         var opts = ExtractOptions.Parse(Array.Empty<string>(), config);
 
-        opts.IntervalMinutes.Should().Be(10);
-        opts.OutputFolder.Should().Be("/from/config");
+        Assert.Equal(10, opts.IntervalMinutes);
+        Assert.Equal("/from/config", opts.OutputFolder);
     }
 
     [Fact]
@@ -49,10 +43,10 @@ public class ExtractOptionsTests
     {
         var config = BuildConfig(new Dictionary<string, string?>());
 
-        var act = () => ExtractOptions.Parse(Array.Empty<string>(), config);
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => ExtractOptions.Parse(Array.Empty<string>(), config));
 
-        act.Should().Throw<InvalidOperationException>()
-           .WithMessage("*interval*");
+        Assert.Contains("interval", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -63,10 +57,8 @@ public class ExtractOptionsTests
     {
         var config = BuildConfig(new Dictionary<string, string?>());
 
-        var act = () => ExtractOptions.Parse(
-            new[] { "--interval-minutes", raw }, config);
-
-        act.Should().Throw<InvalidOperationException>();
+        Assert.Throws<InvalidOperationException>(
+            () => ExtractOptions.Parse(new[] { "--interval-minutes", raw }, config));
     }
 
     private static IConfiguration BuildConfig(Dictionary<string, string?> data) =>

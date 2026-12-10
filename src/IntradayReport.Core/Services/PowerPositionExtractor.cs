@@ -38,7 +38,9 @@ public sealed class PowerPositionExtractor
             ["ExtractId"] = Guid.NewGuid()
         });
 
-        var tradeDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime.AddDays(1));
+        var localNow    = _timeProvider.GetLocalNow();
+        var electricDay = DateOnly.FromDateTime(localNow.AddHours(1).DateTime);
+        var tradeDate   = electricDay.AddDays(1);
 
         try
         {

@@ -33,40 +33,44 @@ public sealed class CsvWriter : ICsvWriter
     public string Write(IReadOnlyList<HourlyVolume> volumes)
     {
         var localNow = _timeProvider.GetLocalNow();
-        var fileName = $"PowerPosition_{localNow.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.csv";
+        var baseName = $"PowerPosition_{localNow.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}";
 
-        var outputFolder = Path.GetFullPath(_outputFolder);        // garantiza ruta absoluta como promete la interfaz
-        var finalPath    = Path.Combine(outputFolder, fileName);
-        var tempPath     = Path.Combine(outputFolder, Guid.NewGuid().ToString("N") + ".tmp");
+        var outputFolder = Path.GetFullPath(_outputFolder);
+
+        // Resolver colisión: PowerPosition_yyyyMMdd_HHmm.csv, _1.csv, _2.csv, ...
+        var finalPath = Path.Combine(outputFolder, baseName + ".csv");
+        for (var suffix = 1; File.Exists(finalPath); suffix++)
+            finalPath = Path.Combine(outputFolder, $"{baseName}_{suffix}.csv");
+
+        var tempPath = Path.Combine(outputFolder, Guid.NewGuid().ToString("N") + ".tmp");
 
         var csv = new StringBuilder();
         csv.AppendLine("Local Time,Volume");
 
         foreach (var volume in volumes)
         {
-            var localTime   = volume.LocalTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            var qualifier   = volume.Qualifier is null ? string.Empty : " " + volume.Qualifier;
-            var volumeText  = volume.Volume.ToString("0.00", CultureInfo.InvariantCulture); // ⚠️ tests piden 2 decimales
+            var localTime  = volume.LocalTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var qualifier  = volume.Qualifier is null ? string.Empty : " " + volume.Qualifier;
+            var volumeText = volume.Volume.ToString("0.00", CultureInfo.InvariantCulture);
 
             csv.AppendLine($"{localTime}{qualifier},{volumeText}");
         }
 
         try
         {
-            File.WriteAllText(
-                tempPath,
-                csv.ToString(),
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)); // UTF-8 sin BOM
+            File.WriteAllText(tempPath, csv.ToString(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            File.Move(tempPath, finalPath);
+            // overwrite:false explícito: si dos procesos compiten por el mismo nombre,
+            // uno falla con IOException en lugar de pisar el fichero del otro.
+            File.Move(tempPath, finalPath, overwrite: false);
 
             _logger.LogInformation("CSV written to {Path}", finalPath);
-
             return finalPath;
         }
         finally
         {
-            if (File.Exists(tempPath)) File.Delete(tempPath);      // no deja huérfanos si Move falla
+            if (File.Exists(tempPath)) File.Delete(tempPath);
         }
     }
 }
