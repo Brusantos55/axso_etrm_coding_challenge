@@ -80,8 +80,8 @@ public class ExtractOptionsTests
 
         var ex = Assert.Throws<InvalidOperationException>(
             () => ExtractOptions.Parse(
-                new[] { "--interval-minutes", "71583", "--output-folder", "/out" }, config));
-        Assert.Contains("71582", ex.Message);
+                new[] { "--interval-minutes", "1440", "--output-folder", "/out" }, config));
+        Assert.Contains("1_439", ex.Message);
     }
 
     [Theory]

@@ -91,3 +91,28 @@ public class TradeServiceTests
 
     private static Task NoDelay(TimeSpan _) => Task.CompletedTask;
 }
+
+public class PowerServiceDstTests
+{
+    [Theory]
+    [Trait("Category", "Integration")]
+    [InlineData(2026, 10, 25, 25)]
+    [InlineData(2027, 3, 28, 23)]
+    public async Task RealDll_ReturnsExpectedPeriods(int year, int month, int day, int expected)
+    {
+        var service = new PowerService();
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                var trades = await service.GetTradesAsync(new DateTime(year, month, day));
+                Assert.All(trades, t => Assert.Equal(expected, t.Periods.Length));
+                return;
+            }
+            catch (PowerServiceException) { }
+        }
+
+        Assert.Fail("PowerService falló 20 veces seguidas.");
+    }
+}

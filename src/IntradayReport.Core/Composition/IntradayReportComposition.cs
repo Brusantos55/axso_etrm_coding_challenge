@@ -24,9 +24,9 @@ public static class IntradayReportComposition
     /// <summary>Crea el ITradeService real; encapsula Axpo.PowerService.</summary>
     public static ITradeService CreateTradeService(int maxAttempts, ILoggerFactory loggerFactory)
         => new TradeService(
-            new PowerService(),                  // ← único new PowerService() del repo
+            new PowerService(),
             maxAttempts,
-            ts => Task.Delay(ts),
+            Task.Delay,
             loggerFactory.CreateLogger<TradeService>());
 
     public static ICsvWriter CreateCsvWriter(
@@ -40,4 +40,13 @@ public static class IntradayReportComposition
         ILoggerFactory loggerFactory)
         => new(tradeService, aggregator, csvWriter,
                loggerFactory.CreateLogger<PowerPositionExtractor>());
+
+}
+// for testing porpuse
+file sealed class HangingPowerService : IPowerService
+{
+    public IEnumerable<PowerTrade> GetTrades(DateTime date) => throw new NotSupportedException();
+
+    public Task<IEnumerable<PowerTrade>> GetTradesAsync(DateTime date)
+        => new TaskCompletionSource<IEnumerable<PowerTrade>>().Task;
 }

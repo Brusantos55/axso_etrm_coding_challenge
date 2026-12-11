@@ -10,44 +10,65 @@ public sealed class Worker(
     ILogger<Worker> logger) : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+    private const int MaxConcurrent = 3;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation(
-            "Worker started. IntervalMinutes={IntervalMinutes}",
-            options.IntervalMinutes);
+            "Worker started. IntervalMinutes={IntervalMinutes}, MaxConcurrent={MaxConcurrent}",
+            options.IntervalMinutes, MaxConcurrent);
 
-        // #6: timer creado ANTES de la primera ejecución.
         using var timer = new PeriodicTimer(
             TimeSpan.FromMinutes(options.IntervalMinutes), timeProvider);
 
-        var running = new List<Task>();
+        var running = new List<(string ExtractId, Task Task)>();
         try
         {
             do
             {
-                running.RemoveAll(t => t.IsCompleted);
+                running.RemoveAll(t => t.Task.IsCompleted);
+
+                if (running.Count >= MaxConcurrent)
+                {
+                    logger.LogWarning(
+                        "Skipping tick at {Now}: {Count} extractions still in progress (max {Max}).",
+                        timeProvider.GetLocalNow(), running.Count, MaxConcurrent);
+                    continue;
+                }
 
                 var scheduledAt = timeProvider.GetLocalNow();
-                running.Add(Task.Run(
-                    () => RunUntilSuccessAsync(scheduledAt, stoppingToken),
-                    CancellationToken.None));
+                var extractId   = Guid.NewGuid().ToString("N")[..8];
+                running.Add((extractId, Task.Run(
+                    () => RunUntilSuccessAsync(extractId, scheduledAt, stoppingToken),
+                    CancellationToken.None)));
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
 
-        await Task.WhenAll(running);
+        // req. 2: un warning por cada extracción aún pendiente al parar el servicio.
+        foreach (var (id, task) in running.Where(r => !r.Task.IsCompleted))
+            logger.LogWarning("Extraction {ExtractId} abandoned at shutdown.", id);
+
+        await Task.WhenAll(running.Select(r => r.Task));
         logger.LogInformation("Worker stopped.");
     }
 
-    private async Task RunUntilSuccessAsync(DateTimeOffset scheduledAt, CancellationToken ct)
+    private async Task RunUntilSuccessAsync(
+        string extractId, DateTimeOffset scheduledAt, CancellationToken ct)
     {
+        // req. 1: scope que engloba reintentos y errores; ScheduledAt correlaciona.
+        using var scope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["ExtractId"]   = extractId,
+            ["ScheduledAt"] = scheduledAt
+        });
+
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await extractor.RunAsync(scheduledAt, ct);
+                await extractor.RunAsync(scheduledAt, ct, extractId);
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -56,7 +77,6 @@ public sealed class Worker(
             }
             catch (Exception ex)
             {
-                // Único log de error del fallo (#15).
                 logger.LogError(ex,
                     "Extract scheduled at {ScheduledAt} failed; retrying in {Delay}.",
                     scheduledAt, RetryDelay);

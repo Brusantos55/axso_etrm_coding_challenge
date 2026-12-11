@@ -28,11 +28,13 @@ public sealed class PowerPositionExtractor
         _logger = logger;
     }
 
-    public async Task RunAsync(DateTimeOffset extractTime, CancellationToken ct)
+    public async Task RunAsync(DateTimeOffset extractTime, CancellationToken ct, string? extractId = null)
     {
+        extractId ??= Guid.NewGuid().ToString("N")[..8];
+
         using var scope = _logger.BeginScope(new Dictionary<string, object>
         {
-            ["ExtractId"] = Guid.NewGuid()
+            ["ExtractId"] = extractId
         });
 
         var electricDay = DateOnly.FromDateTime(extractTime.AddHours(1).DateTime);
@@ -42,10 +44,22 @@ public sealed class PowerPositionExtractor
             "Extract starting. ExtractTime={ExtractTime:O}, ElectricDay={ElectricDay}, TradeDate={TradeDate}",
             extractTime, electricDay, tradeDate);
 
-        var trades = (await _tradeService.GetTradesAsync(tradeDate, ct)).ToList(); // #8
-        var volumes = _aggregator.Aggregate(trades, tradeDate);
+        var trades = (await _tradeService.GetTradesAsync(tradeDate, ct)).ToList();
 
-        // #9
+        IReadOnlyList<HourlyVolume> volumes;
+        try
+        {
+            volumes = _aggregator.Aggregate(trades, tradeDate);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // req. 3: 0 trades o periodos fuera de rango quedan explícitos en el log.
+            _logger.LogWarning(
+                "Aggregator rejected trades for {TradeDate}: {Reason}",
+                tradeDate, ex.Message);
+            throw;
+        }
+
         var mismatched = trades.Count(t => t.Periods.Length != volumes.Count);
         if (mismatched > 0)
         {
@@ -59,6 +73,5 @@ public sealed class PowerPositionExtractor
         _logger.LogInformation(
             "Extract completed. TradeDate={TradeDate}, Trades={TradeCount}, Rows={RowCount}, CsvPath={CsvPath}",
             tradeDate, trades.Count, volumes.Count, path);
-
     }
 }

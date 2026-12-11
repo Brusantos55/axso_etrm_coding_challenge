@@ -11,7 +11,7 @@ namespace IntradayReport.Core.Services;
 ///  - Día normal: 24 filas.
 ///  - Spring-forward: 23 filas (la hora local 02:00 en Madrid / 01:00 en Londres no existe).
 ///  - Fall-back: 25 filas (la hora local 02:00 en Madrid / 01:00 en Londres aparece dos veces,
-///    y se distinguen por <see cref="HourlyVolume.Qualifier"/>: CEST/CET o BST/GMT).
+///    y se distinguen por <see cref="HourlyVolume.Qualifier"/>: A/B).
 /// </summary>
 public sealed class PowerPositionAggregator
 {
@@ -33,6 +33,18 @@ public sealed class PowerPositionAggregator
     /// </summary>
     public IReadOnlyList<HourlyVolume> Aggregate(IEnumerable<PowerTrade> trades, DateOnly tradeDate)
     {
+        var tradeList = trades?.ToList() ?? new List<PowerTrade>();
+        if (tradeList.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"No trades returned for {tradeDate:yyyy-MM-dd}; refusing to publish empty CSV.");
+        }
+        if (tradeList.All(t => t.Periods.Length == 0))
+        {
+            throw new InvalidOperationException(
+                $"Trades for {tradeDate:yyyy-MM-dd} contain no periods; refusing to publish empty CSV.");
+        }
+
         // Inicio operativo: 23:00 local del día anterior a tradeDate, en UTC.
         var startUtc = TimeZoneInfo.ConvertTimeToUtc(
             tradeDate.AddDays(-1).ToDateTime(new TimeOnly(23, 0)), _timeZone);
@@ -45,13 +57,18 @@ public sealed class PowerPositionAggregator
         var bucketCount = (int)(endUtc - startUtc).TotalHours;
 
         var volumes = new double[bucketCount];
-        foreach (var trade in trades)
+        foreach (var trade in tradeList)
         {
             foreach (var period in trade.Periods)
             {
                 var index = period.Period - 1;
-                if (index >= 0 && index < bucketCount)
-                    volumes[index] += period.Volume;
+                if (index < 0 || index >= bucketCount)
+                {
+                    throw new InvalidOperationException(
+                        $"Period {period.Period} out of range [1, {bucketCount}] for trade on {tradeDate:yyyy-MM-dd} " +
+                        $"({_timeZone.Id}); refusing to publish partial CSV.");
+                }
+                volumes[index] += period.Volume;
             }
         }
 

@@ -3,9 +3,18 @@ using IntradayReport.Core.Configuration;
 using IntradayReport.Core.Services;
 using IntradayReport.Worker;
 using Serilog;
-using Serilog.Events;
 
-// ContentRoot = carpeta del ejecutable: appsettings.json se resuelve ahí, no en cwd.
+const string outputTemplate =
+    "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj} {Properties:j}{NewLine}{Exception}";
+var logPath = Path.Combine(AppContext.BaseDirectory, "logs", "intradayreport-.log");
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .WriteTo.Console(outputTemplate: outputTemplate)
+    .WriteTo.File(logPath, rollingInterval: RollingInterval.Day,
+        outputTemplate: outputTemplate, shared: true)
+    .CreateLogger();
+
 try
 {
     var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
@@ -14,49 +23,38 @@ try
         ContentRootPath = AppContext.BaseDirectory
     });
 
-    // --- 1) Opciones: parsear y abortar limpio si son inválidas ---
     ExtractOptions options;
     try
     {
         options = ExtractOptions.Parse(args, builder.Configuration);
         options = options with
-            {
-                OutputFolder = Path.GetFullPath(
-                    options.OutputFolder, AppContext.BaseDirectory
-                )
-            };
+        {
+            OutputFolder = Path.GetFullPath(options.OutputFolder, AppContext.BaseDirectory)
+        };
     }
     catch (InvalidOperationException ex)
     {
+        Log.Error(ex, "Configuration error.");
         Console.Error.WriteLine(ex.Message);
         return 1;
     }
 
     Directory.CreateDirectory(options.OutputFolder);
 
-    // --- 2) Zona + TimeProvider + Aggregator (vía factoría de Core, sin ver Axpo) ---
-    var zone = IntradayReportComposition.ResolveTimeZone();
+    var zone         = IntradayReportComposition.ResolveTimeZone();
     var timeProvider = IntradayReportComposition.CreateTimeProvider(zone);
-    var aggregator = IntradayReportComposition.CreateAggregator(zone);
+    var aggregator   = IntradayReportComposition.CreateAggregator(zone);
 
-    // --- 3) Serilog en código (Console + File con {Properties:j} para ver ExtractId) ---
-    const string outputTemplate =
-        "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj} {Properties:j}{NewLine}{Exception}";
-
-    builder.Logging.ClearProviders(); // evita doble salida Console por defecto + Serilog
+    builder.Logging.ClearProviders();
     builder.Services.AddSerilog(lc =>
     {
-        lc.MinimumLevel.Information()
-        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-        .Enrich.FromLogContext()
-        .WriteTo.Console(outputTemplate: outputTemplate)
-        .WriteTo.File(
-            path: Path.Combine(AppContext.BaseDirectory, "logs", "intradayreport-.log"),
-            rollingInterval: RollingInterval.Day,
-            outputTemplate: outputTemplate);
+        lc.ReadFrom.Configuration(builder.Configuration)
+          .Enrich.FromLogContext()
+          .WriteTo.Console(outputTemplate: outputTemplate)
+          .WriteTo.File(logPath, rollingInterval: RollingInterval.Day,
+              outputTemplate: outputTemplate, shared: true);
     });
 
-    // --- 4) Singletons (instanciados por IntradayReportComposition) ---
     var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts")
                     ?? IntradayReportComposition.DefaultMaxAttempts;
 
@@ -84,11 +82,23 @@ try
     builder.Services.AddHostedService<Worker>();
 
     var host = builder.Build();
+
+    host.Services.GetRequiredService<ILoggerFactory>()
+        .CreateLogger("Startup")
+        .LogInformation(
+            "Startup configuration. OutputFolder={OutputFolder}, IntervalMinutes={IntervalMinutes}, TimeZone={TimeZone}, MaxAttempts={MaxAttempts}",
+            options.OutputFolder, options.IntervalMinutes, zone.Id, maxAttempts);
+
     await host.RunAsync();
     return 0;
 }
 catch (Exception ex)
 {
+    Log.Fatal(ex, "Fatal startup error.");
     Console.Error.WriteLine($"Fatal startup error: {ex}");
     return 1;
+}
+finally
+{
+    await Log.CloseAndFlushAsync();
 }
