@@ -81,35 +81,10 @@ public sealed class PowerPositionAggregator
                 qualifier = ((char)('A' + idx)).ToString();      // A, B, C…
                 seen[localTimes[i]] = idx + 1;
             }
-
-            var volume = Math.Round(volumes[i], MidpointRounding.AwayFromZero);
-            result.Add(new HourlyVolume(localTimes[i], volume, qualifier));
+            result.Add(new HourlyVolume(localTimes[i], volumes[i], qualifier));
         }
 
         return result;
     }
 
-    /// <summary>
-    /// Abreviatura de la hora de verano según el offset base de la zona:
-    /// CEST para España (UTC+1 base), BST para Reino Unido (UTC+0 base), etc.
-    /// </summary>
-    private string GetDaylightAbbreviation() => (int)_timeZone.BaseUtcOffset.TotalHours switch
-    {
-        0 => "BST",   // Europe/London
-        1 => "CEST",  // Europe/Madrid
-        2 => "EEST",  // Europe/Athens
-        _ => "DST",
-    };
-
-    /// <summary>
-    /// Abreviatura de la hora estándar según el offset base de la zona:
-    /// CET para España, GMT para Reino Unido, etc.
-    /// </summary>
-    private string GetStandardAbbreviation() => (int)_timeZone.BaseUtcOffset.TotalHours switch
-    {
-        0 => "GMT",   // Europe/London
-        1 => "CET",   // Europe/Madrid
-        2 => "EET",   // Europe/Athens
-        _ => "STD",
-    };
 }

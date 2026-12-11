@@ -4,11 +4,9 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntradayReport.Core.Configuration;
 
-/// <summary>
-/// Opciones de extracción: intervalo en minutos y carpeta de salida.
-/// </summary>
 public sealed record ExtractOptions(int IntervalMinutes, string OutputFolder)
 {
+    private const int MaxIntervalMinutes = 1_440; // one day in minutes
     /// <summary>
     /// Construye las opciones aplicando prioridad CLI &gt; configuración.
     /// Valida primero el intervalo y después la carpeta; cualquier error es fail-fast.
@@ -37,6 +35,12 @@ public sealed record ExtractOptions(int IntervalMinutes, string OutputFolder)
             throw new InvalidOperationException(
                 $"Invalid interval value '{intervalRaw}' from {intervalSource}: must be an integer greater than 0.");
         }
+        if (intervalMinutes > MaxIntervalMinutes)
+        {
+            throw new InvalidOperationException(
+                $"Invalid interval value '{intervalRaw}' from {intervalSource}: must be <= {MaxIntervalMinutes} " +
+                $"(PeriodicTimer cannot handle larger periods).");
+        }
 
         var (outputRaw, outputSource) = ResolveValue(
             args,
@@ -61,23 +65,33 @@ public sealed record ExtractOptions(int IntervalMinutes, string OutputFolder)
 
     /// <summary>
     /// Lee el valor de una flag CLI usando el token inmediatamente posterior.
-    /// Devuelve null si la flag no aparece o si aparece sin token posterior.
+    /// Falla (no ignora) si la flag aparece en forma '--flag=value' o sin token
+    /// posterior: el fallback silencioso a configuración oculta errores del operador.
+    /// Devuelve null solo si la flag no aparece.
     /// </summary>
     private static string? ReadCliValue(string[] args, string flag)
     {
         for (var i = 0; i < args.Length; i++)
         {
+            // Forma '--flag=value' rechazada explícitamente (el contrato es '--flag value').
+            if (args[i].StartsWith(flag + "=", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Flag '{flag}' must be followed by a value separated by a space, not '='. Got: {args[i]}");
+            }
+
             if (!string.Equals(args[i], flag, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (i + 1 < args.Length)
+            // Flag presente sin valor: fail-fast, no caer a config en silencio.
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
             {
-                return args[i + 1];
+                throw new InvalidOperationException($"Flag '{flag}' requires a value.");
             }
 
-            return null;
+            return args[i + 1];
         }
 
         return null;

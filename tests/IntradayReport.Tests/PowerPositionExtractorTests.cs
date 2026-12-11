@@ -31,9 +31,9 @@ public class PowerPositionExtractorTests
             .Callback<DateOnly, CancellationToken>((d, _) => queriedDate = d)
             .ReturnsAsync(new[] { PowerTrade.Create(new DateTime(2026, 10, 11), 24) });
 
-        var sut = CreateSut(mockTradeService, timeProvider);
+        var sut = CreateSut(mockTradeService);
 
-        await sut.RunAsync(CancellationToken.None);
+        await sut.RunAsync(fixedNow, CancellationToken.None);
 
         Assert.Equal(new DateOnly(2026, 10, 11), queriedDate);
     }
@@ -53,9 +53,9 @@ public class PowerPositionExtractorTests
             .Callback<DateOnly, CancellationToken>((d, _) => queriedDate = d)
             .ReturnsAsync(new[] { PowerTrade.Create(new DateTime(2026, 10, 12), 24) });
 
-        var sut = CreateSut(mockTradeService, timeProvider);
+        var sut = CreateSut(mockTradeService);
 
-        await sut.RunAsync(CancellationToken.None);
+        await sut.RunAsync(fixedNow, CancellationToken.None);
 
         Assert.Equal(new DateOnly(2026, 10, 12), queriedDate);
     }
@@ -74,28 +74,27 @@ public class PowerPositionExtractorTests
             mockTradeService.Object,
             new PowerPositionAggregator(TimeZoneInfo.FindSystemTimeZoneById("Europe/London")),
             csvWriter.Object,
-            new FixedTimeProvider(DateTimeOffset.UtcNow, TimeZoneInfo.Utc),
             NullLogger<PowerPositionExtractor>.Instance);
 
+        var fixedNow = new DateTimeOffset(2026, 10, 10, 14, 0, 0, TimeSpan.FromHours(1));
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => sut.RunAsync(CancellationToken.None));
+            () => sut.RunAsync(fixedNow, CancellationToken.None));
 
-        csvWriter.Verify(w => w.Write(It.IsAny<IReadOnlyList<HourlyVolume>>()), Times.Never);
+        csvWriter.Verify(w => w.Write(It.IsAny<IReadOnlyList<HourlyVolume>>(), fixedNow), Times.Never);
     }
 
     private static PowerPositionExtractor CreateSut(
-        Mock<ITradeService> mockTradeService,
-        TimeProvider timeProvider)
+        Mock<ITradeService> mockTradeService)
     {
+        var fixedNow = new DateTimeOffset(2026, 10, 10, 14, 0, 0, TimeSpan.FromHours(1));
         var csvWriter = new Mock<ICsvWriter>();
-        csvWriter.Setup(w => w.Write(It.IsAny<IReadOnlyList<HourlyVolume>>()))
+        csvWriter.Setup(w => w.Write(It.IsAny<IReadOnlyList<HourlyVolume>>(), fixedNow))
                  .Returns("/tmp/out.csv");
 
         return new PowerPositionExtractor(
             mockTradeService.Object,
             new PowerPositionAggregator(TimeZoneInfo.FindSystemTimeZoneById("Europe/London")),
             csvWriter.Object,
-            timeProvider,
             NullLogger<PowerPositionExtractor>.Instance);
     }
 

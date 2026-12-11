@@ -10,17 +10,15 @@ namespace IntradayReport.Core.Services;
 public sealed class CsvWriter : ICsvWriter
 {
     private readonly string _outputFolder;
-    private readonly TimeProvider _timeProvider;
     private readonly ILogger<CsvWriter> _logger;
 
     /// <summary>
     /// Guarda carpeta de salida, proveedor de tiempo (para el nombre del fichero)
     /// y logger (para dejar una única traza con la ruta final).
     /// </summary>
-    public CsvWriter(string outputFolder, TimeProvider timeProvider, ILogger<CsvWriter> logger)
+    public CsvWriter(string outputFolder, ILogger<CsvWriter> logger)
     {
         _outputFolder = outputFolder;
-        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -28,12 +26,11 @@ public sealed class CsvWriter : ICsvWriter
     /// Construye el CSV en memoria (cabecera + filas en el orden recibido), lo escribe
     /// primero a un .tmp de la misma carpeta y lo mueve al .csv final para que la
     /// escritura sea atómica. Devuelve la ruta completa del CSV generado.
-    /// Formato de volumen: 2 decimales con punto, InvariantCulture (ver nota de conflicto).
+    /// Formato de volumen: InvariantCulture (ver nota de conflicto).
     /// </summary>
-    public string Write(IReadOnlyList<HourlyVolume> volumes)
+    public string Write(IReadOnlyList<HourlyVolume> volumes, DateTimeOffset extractTime)
     {
-        var localNow = _timeProvider.GetLocalNow();
-        var baseName = $"PowerPosition_{localNow.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}";
+        var baseName = $"PowerPosition_{extractTime.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}";
 
         var outputFolder = Path.GetFullPath(_outputFolder);
 
@@ -51,18 +48,17 @@ public sealed class CsvWriter : ICsvWriter
         {
             var localTime  = volume.LocalTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             var qualifier  = volume.Qualifier is null ? string.Empty : " " + volume.Qualifier;
-            var volumeText = volume.Volume.ToString("0.00", CultureInfo.InvariantCulture);
+            var volumeText = volume.Volume.ToString("0", CultureInfo.InvariantCulture);
 
             csv.AppendLine($"{localTime}{qualifier},{volumeText}");
         }
 
         try
         {
+            Directory.CreateDirectory(outputFolder);
             File.WriteAllText(tempPath, csv.ToString(),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            // overwrite:false explícito: si dos procesos compiten por el mismo nombre,
-            // uno falla con IOException en lugar de pisar el fichero del otro.
             File.Move(tempPath, finalPath, overwrite: false);
 
             _logger.LogInformation("CSV written to {Path}", finalPath);

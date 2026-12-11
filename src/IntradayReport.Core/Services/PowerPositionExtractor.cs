@@ -14,53 +14,51 @@ public sealed class PowerPositionExtractor
     private readonly ITradeService _tradeService;
     private readonly PowerPositionAggregator _aggregator;
     private readonly ICsvWriter _csvWriter;
-    private readonly TimeProvider _timeProvider;
     private readonly ILogger<PowerPositionExtractor> _logger;
 
     public PowerPositionExtractor(
         ITradeService tradeService,
         PowerPositionAggregator aggregator,
         ICsvWriter csvWriter,
-        TimeProvider timeProvider,
         ILogger<PowerPositionExtractor> logger)
     {
         _tradeService = tradeService;
         _aggregator = aggregator;
         _csvWriter = csvWriter;
-        _timeProvider = timeProvider;
         _logger = logger;
     }
 
-    public async Task RunAsync(CancellationToken ct)
+    public async Task RunAsync(DateTimeOffset extractTime, CancellationToken ct)
     {
         using var scope = _logger.BeginScope(new Dictionary<string, object>
         {
             ["ExtractId"] = Guid.NewGuid()
         });
 
-        var localNow    = _timeProvider.GetLocalNow();
-        var electricDay = DateOnly.FromDateTime(localNow.AddHours(1).DateTime);
+        var electricDay = DateOnly.FromDateTime(extractTime.AddHours(1).DateTime);
         var tradeDate   = electricDay.AddDays(1);
 
-        try
-        {
-            _logger.LogInformation("Extracting power position for trade date {TradeDate}", tradeDate);
+        _logger.LogInformation(
+            "Extract starting. ExtractTime={ExtractTime:O}, ElectricDay={ElectricDay}, TradeDate={TradeDate}",
+            extractTime, electricDay, tradeDate);
 
-            var trades = await _tradeService.GetTradesAsync(tradeDate, ct);
-            var volumes = _aggregator.Aggregate(trades, tradeDate);
-            var path = _csvWriter.Write(volumes);
+        var trades = (await _tradeService.GetTradesAsync(tradeDate, ct)).ToList(); // #8
+        var volumes = _aggregator.Aggregate(trades, tradeDate);
 
-            _logger.LogInformation(
-                "Extracted power position for trade date {TradeDate}: {TradeCount} trades, {RowCount} rows, CSV path {CsvPath}",
-                tradeDate,
-                trades.Count(),
-                volumes.Count,
-                path);
-        }
-        catch (Exception ex)
+        // #9
+        var mismatched = trades.Count(t => t.Periods.Length != volumes.Count);
+        if (mismatched > 0)
         {
-            _logger.LogError(ex, "Failed to extract power position for trade date {TradeDate}", tradeDate);
-            throw;
+            _logger.LogWarning(
+                "{Count}/{Total} trades with Periods.Length != {Expected} rows for {TradeDate}",
+                mismatched, trades.Count, volumes.Count, tradeDate);
         }
+
+        var path = _csvWriter.Write(volumes, extractTime);
+
+        _logger.LogInformation(
+            "Extract completed. TradeDate={TradeDate}, Trades={TradeCount}, Rows={RowCount}, CsvPath={CsvPath}",
+            tradeDate, trades.Count, volumes.Count, path);
+
     }
 }

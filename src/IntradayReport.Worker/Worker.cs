@@ -1,58 +1,68 @@
-namespace IntradayReport.Worker;
-
 using IntradayReport.Core.Configuration;
 using IntradayReport.Core.Services;
 
-/// <summary>
-/// BackgroundService que ejecuta el extractor de PowerPosition:
-///   1) una vez inmediatamente al arrancar, y
-///   2) cada X minutos mediante un PeriodicTimer.
-/// Cada ejecución va envuelta en try/catch para que un fallo de negocio
-/// no mate el worker; se loguea y se espera al siguiente tick.
-/// </summary>
+namespace IntradayReport.Worker;
+
 public sealed class Worker(
     PowerPositionExtractor extractor,
     ExtractOptions options,
+    TimeProvider timeProvider,
     ILogger<Worker> logger) : BackgroundService
 {
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Log de arranque con el intervalo configurado.
         logger.LogInformation(
-            "Worker iniciado. Intervalo de extracción: {IntervalMinutes} min.",
+            "Worker started. IntervalMinutes={IntervalMinutes}",
             options.IntervalMinutes);
 
-        // 1) Ejecución inmediata al arrancar (no esperamos al primer tick).
-        await RunExtractAsync(stoppingToken);
+        // #6: timer creado ANTES de la primera ejecución.
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromMinutes(options.IntervalMinutes), timeProvider);
 
-        // 2) Bucle periódico. WaitForNextTickAsync devuelve false al cancelar
-        //    (o lanza OCE con stoppingToken), por lo que salimos limpio.
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.IntervalMinutes));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            await RunExtractAsync(stoppingToken);
-        }
-    }
-
-    /// <summary>
-    /// Ejecuta un extract. Nunca relanza: cualquier excepción de negocio se
-    /// registra como error y el bucle continúa. La cancelación por cierre
-    /// del host se ignora silenciosamente (cierre limpio).
-    /// </summary>
-    private async Task RunExtractAsync(CancellationToken ct)
-    {
+        var running = new List<Task>();
         try
         {
-            await extractor.RunAsync(ct);
+            do
+            {
+                running.RemoveAll(t => t.IsCompleted);
+
+                var scheduledAt = timeProvider.GetLocalNow();
+                running.Add(Task.Run(
+                    () => RunUntilSuccessAsync(scheduledAt, stoppingToken),
+                    CancellationToken.None));
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+
+        await Task.WhenAll(running);
+        logger.LogInformation("Worker stopped.");
+    }
+
+    private async Task RunUntilSuccessAsync(DateTimeOffset scheduledAt, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
         {
-            // Cierre limpio por stoppingToken: no es un error.
-        }
-        catch (Exception ex)
-        {
-            // Un fallo puntual no debe tumbar el worker: se reintenta en el siguiente tick.
-            logger.LogError(ex, "Extract falló; se reintentará en el siguiente tick.");
+            try
+            {
+                await extractor.RunAsync(scheduledAt, ct);
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Único log de error del fallo (#15).
+                logger.LogError(ex,
+                    "Extract scheduled at {ScheduledAt} failed; retrying in {Delay}.",
+                    scheduledAt, RetryDelay);
+                try { await Task.Delay(RetryDelay, timeProvider, ct); }
+                catch (OperationCanceledException) { return; }
+            }
         }
     }
 }

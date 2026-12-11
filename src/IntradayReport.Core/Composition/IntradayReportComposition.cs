@@ -30,15 +30,14 @@ public static class IntradayReportComposition
             loggerFactory.CreateLogger<TradeService>());
 
     public static ICsvWriter CreateCsvWriter(
-        string outputFolder, TimeProvider timeProvider, ILoggerFactory loggerFactory)
-        => new CsvWriter(outputFolder, timeProvider, loggerFactory.CreateLogger<CsvWriter>());
+        string outputFolder, ILoggerFactory loggerFactory)
+        => new CsvWriter(outputFolder, loggerFactory.CreateLogger<CsvWriter>());
 
     public static PowerPositionExtractor CreateExtractor(
         ITradeService tradeService,
         PowerPositionAggregator aggregator,
         ICsvWriter csvWriter,
-        TimeProvider timeProvider,
         ILoggerFactory loggerFactory)
-        => new(tradeService, aggregator, csvWriter, timeProvider,
+        => new(tradeService, aggregator, csvWriter,
                loggerFactory.CreateLogger<PowerPositionExtractor>());
 }

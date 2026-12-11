@@ -76,5 +76,18 @@ public class TradeServiceTests
         mock.Verify(s => s.GetTrades(It.IsAny<DateTime>()), Times.Never);
     }
 
+    [Fact]
+    public async Task GetTradesAsync_HangingService_TimesOut()
+    {
+        var mock = new Mock<IPowerService>();
+        mock.Setup(s => s.GetTradesAsync(It.IsAny<DateTime>()))
+            .Returns(async () => { await Task.Delay(Timeout.Infinite); return Array.Empty<PowerTrade>(); });
+
+        var sut = new TradeService(mock.Object, maxAttempts: 1, NoDelay, NullLogger<TradeService>.Instance);
+
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => sut.GetTradesAsync(TradeDate, CancellationToken.None));
+    }
+
     private static Task NoDelay(TimeSpan _) => Task.CompletedTask;
 }

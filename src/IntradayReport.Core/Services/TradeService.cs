@@ -26,6 +26,8 @@ public sealed class TradeService : ITradeService
         _logger = logger;
     }
 
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(30);
+
     public async Task<IEnumerable<PowerTrade>> GetTradesAsync(DateOnly tradeDate, CancellationToken ct)
     {
         var dateTime = tradeDate.ToDateTime(TimeOnly.MinValue);
@@ -34,29 +36,17 @@ public sealed class TradeService : ITradeService
         {
             try
             {
-                return await _inner.GetTradesAsync(dateTime);
+                var trades = await _inner.GetTradesAsync(dateTime)
+                    .WaitAsync(AttemptTimeout, ct);
+                return trades.ToList();
             }
-            catch (PowerServiceException ex) when (attempt < _maxAttempts)
+            catch (Exception ex) when (ex is PowerServiceException or TimeoutException && attempt < _maxAttempts)
             {
-                var wait = TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
-
-                _logger.LogWarning(
-                    ex,
-                    "PowerService attempt {Attempt}/{MaxAttempts} failed. Retrying in {Wait}.",
-                    attempt,
-                    _maxAttempts,
-                    wait);
-
-                await _delay(wait);
-            }
-            catch (PowerServiceException ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "PowerService failed after {MaxAttempts} attempts.",
-                    _maxAttempts);
-
-                throw;
+                var wait = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt - 1), 30));
+                _logger.LogWarning(ex,
+                    "PowerService attempt {Attempt}/{MaxAttempts} failed for {TradeDate}. Retrying in {Wait}.",
+                    attempt, _maxAttempts, tradeDate, wait);
+                await _delay(wait).WaitAsync(ct);
             }
         }
     }

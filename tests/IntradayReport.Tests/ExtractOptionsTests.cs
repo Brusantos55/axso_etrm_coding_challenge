@@ -48,6 +48,41 @@ public class ExtractOptionsTests
 
         Assert.Contains("interval", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+    
+    [Fact]
+    public void Parse_FlagWithoutValue_Throws()
+    {
+        var config = BuildConfig(new Dictionary<string, string?>
+        {
+            ["Extract:IntervalMinutes"] = "10",   // hay config: antes se caía a ella en silencio
+            ["Extract:OutputFolder"]    = "/out",
+        });
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => ExtractOptions.Parse(new[] { "--interval-minutes" }, config));
+        Assert.Contains("requires a value", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_EqualsSyntax_Throws()
+    {
+        var config = BuildConfig(new Dictionary<string, string?>());
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => ExtractOptions.Parse(new[] { "--interval-minutes=5" }, config));
+        Assert.Contains("not '='", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_IntervalAboveTimerLimit_Throws()
+    {
+        var config = BuildConfig(new Dictionary<string, string?>());
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => ExtractOptions.Parse(
+                new[] { "--interval-minutes", "71583", "--output-folder", "/out" }, config));
+        Assert.Contains("71582", ex.Message);
+    }
 
     [Theory]
     [InlineData("0")]
