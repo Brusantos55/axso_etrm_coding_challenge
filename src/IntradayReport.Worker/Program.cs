@@ -54,8 +54,25 @@ try
               outputTemplate: outputTemplate, shared: true);
     });
 
-    var maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts")
+        int maxAttempts;
+    try
+    {
+        maxAttempts = builder.Configuration.GetValue<int?>("Extract:MaxAttempts")
                     ?? IntradayReportComposition.DefaultMaxAttempts;
+    }
+    catch (InvalidOperationException ex)
+    {
+        Log.Error(ex, "Invalid Extract:MaxAttempts value (not an integer).");
+        Console.Error.WriteLine("Extract:MaxAttempts must be a valid integer.");
+        return 1;
+    }
+
+    if (maxAttempts < 1)
+    {
+        Log.Error("Extract:MaxAttempts must be >= 1 (got {MaxAttempts}).", maxAttempts);
+        Console.Error.WriteLine($"Extract:MaxAttempts must be >= 1 (got {maxAttempts}).");
+        return 1;
+    }
 
     builder.Services.AddSingleton<PowerPositionAggregator>( sp => 
         IntradayReportComposition.CreateAggregator(
