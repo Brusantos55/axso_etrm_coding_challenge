@@ -1,7 +1,7 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using IntradayReport.Core.Domain;
 using IntradayReport.Core.Services;
-using Xunit;
 
 namespace IntradayReport.Tests;
 
@@ -92,27 +92,33 @@ public class CsvWriterTests : IDisposable
     }
 
     [Fact]
-    public void Write_FallBackDay_EmitsTwoLabelledRows()
+    public void Write_FallBackDay_Emits25Rows_WithRepeated01H00()
     {
         var sut = CreateSut();
 
-        // Día de 25 horas: 23:00, 00:00, 01:00 A, 01:00 B, 02:00..22:00
+        // Día de 25 horas: 23:00, 00:00, 01:00 (×2), 02:00..22:00.
+        // Sin sufijos A/B en el CSV: la hora 01:00 aparece dos veces, en orden.
         var volumes = new List<HourlyVolume>
         {
-            new(new TimeOnly(23, 0), 1d),
-            new(new TimeOnly(0, 0),  1d),
-            new(new TimeOnly(1, 0),  10d, "A"),
-            new(new TimeOnly(1, 0),  20d, "B"),
+            new(new TimeOnly(23, 0), 1m),
+            new(new TimeOnly(0, 0),  1m),
+            new(new TimeOnly(1, 0),  10m),
+            new(new TimeOnly(1, 0),  20m),
         };
         for (var h = 2; h <= 22; h++)
-            volumes.Add(new HourlyVolume(new TimeOnly(h, 0), 1d));
+            volumes.Add(new HourlyVolume(new TimeOnly(h, 0), 1m));
 
         var path = sut.Write(volumes, extractTime);
         var lines = File.ReadAllLines(path);
 
         Assert.Equal(26, lines.Length); // cabecera + 25
-        Assert.Contains("01:00 A,10", lines);
-        Assert.Contains("01:00 B,20", lines);
+        Assert.Contains("01:00,10", lines);
+        Assert.Contains("01:00,20", lines);
+
+        // Las dos filas de 01:00 son consecutivas.
+        var idx1 = Array.IndexOf(lines, "01:00,10");
+        var idx2 = Array.IndexOf(lines, "01:00,20");
+        Assert.Equal(idx1 + 1, idx2);
     }
 
     [Fact]
@@ -121,9 +127,9 @@ public class CsvWriterTests : IDisposable
         var sut = CreateSut();
 
         // Día de 23 horas: 23:00, 00:00, 02:00..22:00
-        var volumes = new List<HourlyVolume> { new(new TimeOnly(23, 0), 1d), new(new TimeOnly(0, 0), 1d) };
+        var volumes = new List<HourlyVolume> { new(new TimeOnly(23, 0), 1m), new(new TimeOnly(0, 0), 1m) };
         for (var h = 2; h <= 22; h++)
-            volumes.Add(new HourlyVolume(new TimeOnly(h, 0), 1d));
+            volumes.Add(new HourlyVolume(new TimeOnly(h, 0), 1m));
 
         var lines = File.ReadAllLines(sut.Write(volumes, extractTime));
 
@@ -133,23 +139,48 @@ public class CsvWriterTests : IDisposable
     }
 
     [Fact]
-    public void Write_FormatsVolumeWithTwoDecimals()
+    public void Write_FormatsVolume_UpToSixDecimals_NoTrailingZeros()
     {
+        // Volumen es decimal en dominio; el CSV usa "0.######":
+        // hasta 6 decimales, sin ceros de relleno al final.
         var sut = CreateSut();
         var volumes = new[]
         {
-            new HourlyVolume(new TimeOnly(23, 0), 100),
-            new HourlyVolume(new TimeOnly(0, 0),  -20),
-            new HourlyVolume(new TimeOnly(1, 0),  1234),
-        }.Concat(Enumerable.Range(3, 21)
-            .Select(i => new HourlyVolume(TimeOnly.FromTimeSpan(TimeSpan.FromHours(i)), 1.0)))
-            .ToArray();
+            new HourlyVolume(new TimeOnly(23, 0), 100.5m),
+            new HourlyVolume(new TimeOnly(0, 0),  -20m),
+            new HourlyVolume(new TimeOnly(1, 0),  1234.567m),
+            new HourlyVolume(new TimeOnly(2, 0),  0.000001m),
+            new HourlyVolume(new TimeOnly(3, 0),  100.123456m),
+            new HourlyVolume(new TimeOnly(4, 0),  100m),
+        };
 
         var lines = File.ReadAllLines(sut.Write(volumes, extractTime));
 
-        Assert.Equal("23:00,100", lines[1]);
-        Assert.Equal("00:00,-20", lines[2]);
-        Assert.Equal("01:00,1234", lines[3]);
+        Assert.Equal("23:00,100.5",       lines[1]);
+        Assert.Equal("00:00,-20",         lines[2]);
+        Assert.Equal("01:00,1234.567",    lines[3]);
+        Assert.Equal("02:00,0.000001",    lines[4]);
+        Assert.Equal("03:00,100.123456",  lines[5]);
+        Assert.Equal("04:00,100",         lines[6]);
+    }
+
+    [Theory]
+    [InlineData("100",        "100")]
+    [InlineData("100.5",      "100.5")]
+    [InlineData("100.123456", "100.123456")]
+    [InlineData("0.000001",   "0.000001")]
+    [InlineData("-0.000001",  "-0.000001")]
+    public void Write_FormatsVolume_ParsingDecimalFromString(string input, string expectedCell)
+    {
+        // El valor se pasa como string porque [InlineData] no admite literales
+        // decimal; el decimal.Parse evita cualquier ambigüedad double→decimal.
+        var volume = decimal.Parse(input, CultureInfo.InvariantCulture);
+        var sut = CreateSut();
+        var volumes = new[] { new HourlyVolume(new TimeOnly(0, 0), volume) };
+
+        var lines = File.ReadAllLines(sut.Write(volumes, extractTime));
+
+        Assert.Equal($"00:00,{expectedCell}", lines[1]);
     }
 
     private CsvWriter CreateSut() =>
@@ -159,7 +190,7 @@ public class CsvWriterTests : IDisposable
         Enumerable.Range(0, 24)
             .Select(i => new HourlyVolume(
                 TimeOnly.FromTimeSpan(TimeSpan.FromHours((23 + i) % 24)),
-                i + 1))
+                i + 1m))
             .ToArray();
 
     private sealed class FixedTimeProvider : TimeProvider

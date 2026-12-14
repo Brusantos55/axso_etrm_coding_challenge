@@ -49,7 +49,6 @@ try
 
     var zone         = IntradayReportComposition.ResolveTimeZone();
     var timeProvider = IntradayReportComposition.CreateTimeProvider(zone);
-    var aggregator   = IntradayReportComposition.CreateAggregator(zone);
 
     builder.Logging.ClearProviders();
     builder.Services.AddSerilog(lc =>
@@ -68,7 +67,11 @@ try
 
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton<TimeProvider>(timeProvider);
-    builder.Services.AddSingleton<PowerPositionAggregator>(aggregator);
+
+    builder.Services.AddSingleton<PowerPositionAggregator>(sp =>
+        IntradayReportComposition.CreateAggregator(
+            zone, 
+            sp.GetRequiredService<ILoggerFactory>()));
 
     builder.Services.AddSingleton<ITradeService>(sp =>
         IntradayReportComposition.CreateTradeService(

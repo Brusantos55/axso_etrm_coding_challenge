@@ -72,7 +72,9 @@ public class PowerPositionExtractorTests
 
         var sut = new PowerPositionExtractor(
             mockTradeService.Object,
-            new PowerPositionAggregator(TimeZoneInfo.FindSystemTimeZoneById("Europe/London")),
+            new PowerPositionAggregator(
+                TimeZoneInfo.FindSystemTimeZoneById("Europe/London"), 
+                NullLogger<PowerPositionAggregator>.Instance),
             csvWriter.Object,
             NullLogger<PowerPositionExtractor>.Instance);
 
@@ -93,7 +95,9 @@ public class PowerPositionExtractorTests
 
         return new PowerPositionExtractor(
             mockTradeService.Object,
-            new PowerPositionAggregator(TimeZoneInfo.FindSystemTimeZoneById("Europe/London")),
+            new PowerPositionAggregator(
+                TimeZoneInfo.FindSystemTimeZoneById("Europe/London"), 
+                NullLogger<PowerPositionAggregator>.Instance),
             csvWriter.Object,
             NullLogger<PowerPositionExtractor>.Instance);
     }

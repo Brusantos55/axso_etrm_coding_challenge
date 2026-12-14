@@ -77,11 +77,13 @@ public class ExtractOptionsTests
     public void Parse_IntervalAboveTimerLimit_Throws()
     {
         var config = BuildConfig(new Dictionary<string, string?>());
+        var args = new[] { "--interval-minutes", "1441", "--output-folder", "out" };
 
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ExtractOptions.Parse(
-                new[] { "--interval-minutes", "1440", "--output-folder", "/out" }, config));
-        Assert.Contains("1_439", ex.Message);
+            () => ExtractOptions.Parse(args, config));
+
+        Assert.Contains("1440", ex.Message);
+        Assert.Contains("1441", ex.Message);
     }
 
     [Theory]

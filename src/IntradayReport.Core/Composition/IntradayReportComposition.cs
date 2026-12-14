@@ -19,7 +19,8 @@ public static class IntradayReportComposition
 
     public static ZonedTimeProvider CreateTimeProvider(TimeZoneInfo zone) => new(zone);
 
-    public static PowerPositionAggregator CreateAggregator(TimeZoneInfo zone) => new(zone);
+    public static PowerPositionAggregator CreateAggregator(TimeZoneInfo zone, ILoggerFactory loggerFactory) 
+        => new(zone, loggerFactory.CreateLogger<PowerPositionAggregator>());
 
     /// <summary>Crea el ITradeService real; encapsula Axpo.PowerService.</summary>
     public static ITradeService CreateTradeService(int maxAttempts, ILoggerFactory loggerFactory)

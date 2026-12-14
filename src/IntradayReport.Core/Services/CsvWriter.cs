@@ -48,7 +48,7 @@ public sealed class CsvWriter : ICsvWriter
         {
             var localTime  = volume.LocalTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             var qualifier  = volume.Qualifier is null ? string.Empty : " " + volume.Qualifier;
-            var volumeText = volume.Volume.ToString("0", CultureInfo.InvariantCulture);
+            var volumeText = volume.Volume.ToString("0.######", CultureInfo.InvariantCulture);
 
             csv.AppendLine($"{localTime}{qualifier},{volumeText}");
         }

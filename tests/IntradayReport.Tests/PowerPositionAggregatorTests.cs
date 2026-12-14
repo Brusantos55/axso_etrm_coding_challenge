@@ -1,22 +1,16 @@
 using Axpo;
-using IntradayReport.Core.Domain;
 using IntradayReport.Core.Services;
-using Xunit;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntradayReport.Tests;
 
-/// <summary>
-/// El agregador trabaja internamente en UTC y convierte a Europe/London
-/// sólo para formatear la hora de salida. Así los cambios de hora se
-/// resuelven solos: en marzo falta una fila (23:00→22:00 saltando 01:00),
-/// en octubre sobra una (dos 01:00 etiquetadas A y B).
-/// </summary>
 public class PowerPositionAggregatorTests
 {
     private static readonly TimeZoneInfo LondonTz =
         TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
-    private readonly PowerPositionAggregator _sut = new(LondonTz);
+    private readonly PowerPositionAggregator _sut = new(
+        LondonTz, NullLogger<PowerPositionAggregator>.Instance);
 
     [Fact]
     public void Aggregate_NormalDay_Returns24Buckets()
@@ -99,7 +93,7 @@ public class PowerPositionAggregatorTests
         var result = _sut.Aggregate(trades, new DateOnly(2015, 1, 4));
 
         Assert.Equal(24, result.Count);
-        Assert.All(result, r => Assert.Equal(150d, r.Volume));
+        Assert.All(result, r => Assert.Equal(150M, r.Volume));
     }
 
     [Fact]
@@ -111,8 +105,8 @@ public class PowerPositionAggregatorTests
 
         var result = _sut.Aggregate(new[] { trade1, trade2 }, new DateOnly(2015, 1, 4));
 
-        Assert.All(result.Take(11), r => Assert.Equal(150d, r.Volume));
-        Assert.All(result.Skip(11), r => Assert.Equal(80d, r.Volume));
+        Assert.All(result.Take(11), r => Assert.Equal(150M, r.Volume));
+        Assert.All(result.Skip(11), r => Assert.Equal(80M, r.Volume));
     }
 
     [Fact]
@@ -123,8 +117,8 @@ public class PowerPositionAggregatorTests
         var result = _sut.Aggregate(new[] { trade }, new DateOnly(2015, 1, 4));
 
         Assert.Equal(24, result.Count);
-        Assert.Equal(100d, result[0].Volume);
-        Assert.All(result.Skip(1), r => Assert.Equal(0d, r.Volume));
+        Assert.Equal(100M, result[0].Volume);
+        Assert.All(result.Skip(1), r => Assert.Equal(0M, r.Volume));
     }
 
     /// <summary>
@@ -151,8 +145,8 @@ public class PowerPositionAggregatorTests
     public void Aggregate_FallBackDay_Returns25Buckets_WithTwoLabelled01H00()
     {
         var volumes = new double[25];
-        volumes[2] = 10d; // período 3 → primera 01:00 (BST)
-        volumes[3] = 20d; // período 4 → segunda 01:00 (GMT)
+        volumes[2] = 10d; 
+        volumes[3] = 20d; 
         var trade = BuildTrade(new DateTime(2026, 10, 25), volumes);
 
         var result = _sut.Aggregate(new[] { trade }, new DateOnly(2026, 10, 25));
@@ -160,8 +154,8 @@ public class PowerPositionAggregatorTests
         Assert.Equal(25, result.Count);
         var oneAm = result.Where(r => r.LocalTime == new TimeOnly(1, 0)).ToList();
         Assert.Equal(2, oneAm.Count);
-        Assert.Equal(10d, oneAm.Single(r => r.Qualifier == "A").Volume);
-        Assert.Equal(20d, oneAm.Single(r => r.Qualifier == "B").Volume);
+        Assert.Equal(10M, oneAm.Single(r => r.Qualifier == "A").Volume);
+        Assert.Equal(20M, oneAm.Single(r => r.Qualifier == "B").Volume);
     }
 
     // ---------- Helpers ----------
