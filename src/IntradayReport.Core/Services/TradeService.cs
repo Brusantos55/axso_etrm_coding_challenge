@@ -7,13 +7,13 @@ public sealed class TradeService : ITradeService
 {
     private readonly IPowerService _inner;
     private readonly int _maxAttempts;
-    private readonly Func<TimeSpan, Task> _delay;
+        private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly ILogger<TradeService> _logger;
 
     public TradeService(
         IPowerService inner,
         int maxAttempts,
-        Func<TimeSpan, Task> delay,
+        Func<TimeSpan, CancellationToken, Task> delay,
         ILogger<TradeService> logger)
     {
         _inner = inner;
@@ -42,7 +42,7 @@ public sealed class TradeService : ITradeService
                 _logger.LogWarning(ex,
                     "PowerService attempt {Attempt}/{MaxAttempts} failed for {TradeDate}. Retrying in {Wait}.",
                     attempt, _maxAttempts, tradeDate, wait);
-                await _delay(wait).WaitAsync(ct);
+                await _delay(wait, ct);
             }
         }
     }

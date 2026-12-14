@@ -37,12 +37,3 @@ public static class IntradayReportComposition
                loggerFactory.CreateLogger<PowerPositionExtractor>());
 
 }
-
-// for testing porpuse
-file sealed class HangingPowerService : IPowerService
-{
-    public IEnumerable<PowerTrade> GetTrades(DateTime date) => throw new NotSupportedException();
-
-    public Task<IEnumerable<PowerTrade>> GetTradesAsync(DateTime date)
-        => new TaskCompletionSource<IEnumerable<PowerTrade>>().Task;
-}

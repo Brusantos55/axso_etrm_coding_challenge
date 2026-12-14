@@ -21,35 +21,32 @@ public sealed class Worker(
         using var timer = new PeriodicTimer(
             TimeSpan.FromMinutes(options.IntervalMinutes), timeProvider);
 
-        var running = new List<(string ExtractId, Task Task)>();
+        var running = new List<Task>();
         try
         {
             do
             {
-                running.RemoveAll(t => t.Task.IsCompleted);
+                running.RemoveAll(t => t.IsCompleted);
 
                 if (running.Count >= MaxConcurrent)
                 {
                     logger.LogWarning(
-                        "Skipping tick at {Now}: {Count} extractions still in progress (max {Max}).",
+                        "Extraction for slot {Slot} LOST: backlog full ({Count}/{Max}).",
                         timeProvider.GetLocalNow(), running.Count, MaxConcurrent);
                     continue;
                 }
 
                 var scheduledAt = timeProvider.GetLocalNow();
                 var extractId   = Guid.NewGuid().ToString("N")[..8];
-                running.Add((extractId, Task.Run(
+                running.Add(Task.Run(
                     () => RunUntilSuccessAsync(extractId, scheduledAt, stoppingToken),
-                    CancellationToken.None)));
+                    CancellationToken.None));
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
 
-        foreach (var (id, task) in running.Where(r => !r.Task.IsCompleted))
-            logger.LogWarning("Extraction {ExtractId} abandoned at shutdown.", id);
-
-        await Task.WhenAll(running.Select(r => r.Task));
+        await Task.WhenAll(running);
         logger.LogInformation("Worker stopped.");
     }
 
@@ -71,7 +68,7 @@ public sealed class Worker(
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return;
+                break;
             }
             catch (Exception ex)
             {
@@ -79,8 +76,12 @@ public sealed class Worker(
                     "Extract scheduled at {ScheduledAt} failed; retrying in {Delay}.",
                     scheduledAt, RetryDelay);
                 try { await Task.Delay(RetryDelay, timeProvider, ct); }
-                catch (OperationCanceledException) { return; }
+                catch (OperationCanceledException) { break; }
             }
         }
+
+        logger.LogWarning(
+            "Extraction abandoned at shutdown; no CSV written for {ScheduledAt}.",
+            scheduledAt);
     }
 }

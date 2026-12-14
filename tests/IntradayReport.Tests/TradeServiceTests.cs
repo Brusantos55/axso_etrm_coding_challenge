@@ -88,7 +88,7 @@ public class TradeServiceTests
             () => sut.GetTradesAsync(TradeDate, CancellationToken.None));
     }
 
-    private static Task NoDelay(TimeSpan _) => Task.CompletedTask;
+    private static Task NoDelay(TimeSpan _, CancellationToken __) => Task.CompletedTask;
 }
 
 public class PowerServiceDstTests
