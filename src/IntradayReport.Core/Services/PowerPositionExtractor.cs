@@ -1,9 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using Axpo;
 using Microsoft.Extensions.Logging;
 using IntradayReport.Core.Domain;
 
@@ -53,7 +47,6 @@ public sealed class PowerPositionExtractor
         }
         catch (InvalidOperationException ex)
         {
-            // req. 3: 0 trades o periodos fuera de rango quedan explícitos en el log.
             _logger.LogWarning(
                 "Aggregator rejected trades for {TradeDate}: {Reason}",
                 tradeDate, ex.Message);

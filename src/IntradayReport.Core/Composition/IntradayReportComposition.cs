@@ -4,11 +4,6 @@ using Axpo;
 using IntradayReport.Core.Services;
 using Microsoft.Extensions.Logging;
 
-/// <summary>
-/// Composición del grafo de IntradayReport. Es el ÚNICO punto del repo que
-/// instancia Axpo.PowerService, de modo que Worker y Console no necesitan
-/// referenciar PowerService.dll.
-/// </summary>
 public static class IntradayReportComposition
 {
     public const string DefaultTimeZoneId = "Europe/London";
@@ -22,7 +17,6 @@ public static class IntradayReportComposition
     public static PowerPositionAggregator CreateAggregator(TimeZoneInfo zone, ILoggerFactory loggerFactory) 
         => new(zone, loggerFactory.CreateLogger<PowerPositionAggregator>());
 
-    /// <summary>Crea el ITradeService real; encapsula Axpo.PowerService.</summary>
     public static ITradeService CreateTradeService(int maxAttempts, ILoggerFactory loggerFactory)
         => new TradeService(
             new PowerService(),
@@ -43,6 +37,7 @@ public static class IntradayReportComposition
                loggerFactory.CreateLogger<PowerPositionExtractor>());
 
 }
+
 // for testing porpuse
 file sealed class HangingPowerService : IPowerService
 {

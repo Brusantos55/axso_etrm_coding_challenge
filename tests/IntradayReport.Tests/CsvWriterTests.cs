@@ -96,8 +96,6 @@ public class CsvWriterTests : IDisposable
     {
         var sut = CreateSut();
 
-        // Día de 25 horas: 23:00, 00:00, 01:00 (×2), 02:00..22:00.
-        // Sin sufijos A/B en el CSV: la hora 01:00 aparece dos veces, en orden.
         var volumes = new List<HourlyVolume>
         {
             new(new TimeOnly(23, 0), 1m),
@@ -111,11 +109,10 @@ public class CsvWriterTests : IDisposable
         var path = sut.Write(volumes, extractTime);
         var lines = File.ReadAllLines(path);
 
-        Assert.Equal(26, lines.Length); // cabecera + 25
+        Assert.Equal(26, lines.Length); 
         Assert.Contains("01:00,10", lines);
         Assert.Contains("01:00,20", lines);
 
-        // Las dos filas de 01:00 son consecutivas.
         var idx1 = Array.IndexOf(lines, "01:00,10");
         var idx2 = Array.IndexOf(lines, "01:00,20");
         Assert.Equal(idx1 + 1, idx2);
@@ -126,14 +123,13 @@ public class CsvWriterTests : IDisposable
     {
         var sut = CreateSut();
 
-        // Día de 23 horas: 23:00, 00:00, 02:00..22:00
         var volumes = new List<HourlyVolume> { new(new TimeOnly(23, 0), 1m), new(new TimeOnly(0, 0), 1m) };
         for (var h = 2; h <= 22; h++)
             volumes.Add(new HourlyVolume(new TimeOnly(h, 0), 1m));
 
         var lines = File.ReadAllLines(sut.Write(volumes, extractTime));
 
-        Assert.Equal(24, lines.Length); // cabecera + 23
+        Assert.Equal(24, lines.Length);
         Assert.DoesNotContain(lines, l => l.StartsWith("01:00"));
         Assert.Contains(lines, l => l.StartsWith("02:00"));
     }
@@ -141,8 +137,6 @@ public class CsvWriterTests : IDisposable
     [Fact]
     public void Write_FormatsVolume_UpToSixDecimals_NoTrailingZeros()
     {
-        // Volumen es decimal en dominio; el CSV usa "0.######":
-        // hasta 6 decimales, sin ceros de relleno al final.
         var sut = CreateSut();
         var volumes = new[]
         {
@@ -172,8 +166,6 @@ public class CsvWriterTests : IDisposable
     [InlineData("-0.000001",  "-0.000001")]
     public void Write_FormatsVolume_ParsingDecimalFromString(string input, string expectedCell)
     {
-        // El valor se pasa como string porque [InlineData] no admite literales
-        // decimal; el decimal.Parse evita cualquier ambigüedad double→decimal.
         var volume = decimal.Parse(input, CultureInfo.InvariantCulture);
         var sut = CreateSut();
         var volumes = new[] { new HourlyVolume(new TimeOnly(0, 0), volume) };

@@ -63,10 +63,6 @@ public class PowerPositionAggregatorTests
         Assert.Equal(expected, result.Select(r => r.LocalTime).ToArray());
     }
 
-    /// <summary>
-    /// El primer bucket debe calcularse dinámicamente desde las 23:00 del día
-    /// anterior en Europe/London (no depende del reloj del sistema).
-    /// </summary>
     [Fact]
     public void Aggregate_ComputesFirstBucket_From23H00PreviousDay_InLondonTz()
     {
@@ -74,8 +70,6 @@ public class PowerPositionAggregatorTests
 
         var result = _sut.Aggregate(new[] { trade }, new DateOnly(2015, 6, 15));
 
-        // 2015-06-15 en London es BST (UTC+1). 23:00 del 14/06 en London == 22:00 UTC.
-        // El primer periodo debe ser exactamente esa hora de pared.
         Assert.Equal(new TimeOnly(23, 0), result[0].LocalTime);
         Assert.Equal(new TimeOnly(0, 0), result[1].LocalTime);
         Assert.Null(result[0].Qualifier);
@@ -121,10 +115,6 @@ public class PowerPositionAggregatorTests
         Assert.All(result.Skip(1), r => Assert.Equal(0M, r.Volume));
     }
 
-    /// <summary>
-    /// 2026-03-29: último domingo de marzo en UK. A las 01:00 UTC los relojes
-    /// saltan de 01:00 GMT a 02:00 BST. La hora 01:00 no existe → 23 filas.
-    /// </summary>
     [Fact]
     public void Aggregate_SpringForwardDay_Returns23Buckets_AndSkips01H00()
     {
@@ -137,10 +127,6 @@ public class PowerPositionAggregatorTests
         Assert.Contains(new TimeOnly(2, 0), result.Select(r => r.LocalTime));
     }
 
-    /// <summary>
-    /// 2026-10-25: último domingo de octubre en UK. La hora 01:00 ocurre dos
-    /// veces (BST y GMT). Se exponen como dos filas con Qualifier "A" y "B".
-    /// </summary>
     [Fact]
     public void Aggregate_FallBackDay_Returns25Buckets_WithTwoLabelled01H00()
     {

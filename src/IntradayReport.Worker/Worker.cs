@@ -46,7 +46,6 @@ public sealed class Worker(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
 
-        // req. 2: un warning por cada extracción aún pendiente al parar el servicio.
         foreach (var (id, task) in running.Where(r => !r.Task.IsCompleted))
             logger.LogWarning("Extraction {ExtractId} abandoned at shutdown.", id);
 
@@ -57,7 +56,6 @@ public sealed class Worker(
     private async Task RunUntilSuccessAsync(
         string extractId, DateTimeOffset scheduledAt, CancellationToken ct)
     {
-        // req. 1: scope que engloba reintentos y errores; ScheduledAt correlaciona.
         using var scope = logger.BeginScope(new Dictionary<string, object>
         {
             ["ExtractId"]   = extractId,

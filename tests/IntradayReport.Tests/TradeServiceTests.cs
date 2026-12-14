@@ -2,7 +2,6 @@ using Axpo;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using IntradayReport.Core.Services;
-using Xunit;
 
 namespace IntradayReport.Tests;
 

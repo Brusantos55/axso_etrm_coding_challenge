@@ -1,6 +1,5 @@
 using IntradayReport.Core.Configuration;
 using Microsoft.Extensions.Configuration;
-using Xunit;
 
 namespace IntradayReport.Tests;
 
@@ -54,7 +53,7 @@ public class ExtractOptionsTests
     {
         var config = BuildConfig(new Dictionary<string, string?>
         {
-            ["Extract:IntervalMinutes"] = "10",   // hay config: antes se caía a ella en silencio
+            ["Extract:IntervalMinutes"] = "10",
             ["Extract:OutputFolder"]    = "/out",
         });
 
